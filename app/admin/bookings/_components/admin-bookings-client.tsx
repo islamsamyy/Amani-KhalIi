@@ -162,28 +162,28 @@ export function AdminBookingsClient() {
 
         {/* Filters & Search */}
         <Card className="rounded-3xl border border-[#eedfe0] bg-white p-4 shadow-sm space-y-4">
-          <div className="flex flex-col md:flex-row items-center justify-between gap-4">
-            <Tabs value={statusFilter} onValueChange={setStatusFilter} className="w-full md:w-auto">
-              <TabsList className="bg-[#faeaeb] p-1 rounded-full flex flex-wrap gap-1">
-                <TabsTrigger value="ALL" className="rounded-full text-xs font-semibold px-4">
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+            <Tabs value={statusFilter} onValueChange={setStatusFilter} className="w-full lg:w-auto">
+              <TabsList className="!h-auto w-full flex flex-wrap justify-start gap-1.5 rounded-2xl sm:rounded-full bg-[#faeaeb] p-1.5">
+                <TabsTrigger value="ALL" className="rounded-xl sm:rounded-full text-xs font-semibold px-3 py-1.5">
                   {t("كافة الحجوزات", "All Bookings")} ({bookings.length})
                 </TabsTrigger>
-                <TabsTrigger value="CONFIRMED" className="rounded-full text-xs font-semibold px-3">
+                <TabsTrigger value="CONFIRMED" className="rounded-xl sm:rounded-full text-xs font-semibold px-3 py-1.5">
                   {t("مؤكد", "Confirmed")} ({bookings.filter((b) => b.status === "CONFIRMED").length})
                 </TabsTrigger>
-                <TabsTrigger value="PENDING_PAYMENT" className="rounded-full text-xs font-semibold px-3">
+                <TabsTrigger value="PENDING_PAYMENT" className="rounded-xl sm:rounded-full text-xs font-semibold px-3 py-1.5">
                   {t("معلق", "Pending")} ({bookings.filter((b) => b.status === "PENDING_PAYMENT").length})
                 </TabsTrigger>
-                <TabsTrigger value="COMPLETED" className="rounded-full text-xs font-semibold px-3">
+                <TabsTrigger value="COMPLETED" className="rounded-xl sm:rounded-full text-xs font-semibold px-3 py-1.5">
                   {t("مكتمل", "Completed")} ({bookings.filter((b) => b.status === "COMPLETED").length})
                 </TabsTrigger>
-                <TabsTrigger value="CANCELLED" className="rounded-full text-xs font-semibold px-3">
+                <TabsTrigger value="CANCELLED" className="rounded-xl sm:rounded-full text-xs font-semibold px-3 py-1.5">
                   {t("ملغي", "Cancelled")} ({bookings.filter((b) => b.status === "CANCELLED").length})
                 </TabsTrigger>
               </TabsList>
             </Tabs>
 
-            <div className="relative w-full md:w-72">
+            <div className="relative w-full lg:w-72">
               <Search className="absolute start-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#857374]" />
               <input
                 type="text"
@@ -196,7 +196,109 @@ export function AdminBookingsClient() {
           </div>
         </Card>
 
-        {/* Table of Bookings */}
+        {/* Mobile Card List (Readable & touch-friendly on phones) */}
+        <div className="md:hidden space-y-3">
+          {filteredBookings.length === 0 ? (
+            <Card className="rounded-3xl border border-[#eedfe0] bg-white p-8 text-center text-xs text-[#857374]">
+              {t("لا توجد أي حجوزات تطابق الفرز الحالي.", "No bookings match the current filter.")}
+            </Card>
+          ) : (
+            filteredBookings.map((b) => (
+              <Card
+                key={b.id}
+                onClick={() => setSelectedBooking(b)}
+                className="rounded-3xl border border-[#eedfe0] bg-white p-4 shadow-sm space-y-3 active:scale-[0.99] transition-transform cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-bold text-xs text-[#4a1521] bg-[#faeaeb] px-2.5 py-1 rounded-full">
+                    #{b.ref}
+                  </span>
+                  {getStatusBadge(b.status)}
+                </div>
+
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-sm text-[#2f020d] truncate">
+                      {b.clientName}
+                    </h3>
+                    <p className="text-xs text-[#524345] mt-0.5 truncate">
+                      {b.packageName}
+                    </p>
+                  </div>
+                  <div className="text-end shrink-0">
+                    <span className="font-serif font-bold text-sm text-[#2f020d] block">
+                      {b.totalAmount.toLocaleString("en-US")} {t("ر.س", "SAR")}
+                    </span>
+                    <span className="text-[10px] text-[#735c00]">
+                      {t("العربون:", "Deposit:")} {b.depositAmount.toLocaleString("en-US")}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-[#524345] pt-2 border-t border-[#f3dedf]">
+                  <span className="flex items-center gap-1 font-semibold text-[#2f020d]">
+                    <Calendar className="h-3.5 w-3.5 text-[#735c00]" />
+                    {b.date}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Clock className="h-3.5 w-3.5 text-[#735c00]" />
+                    {b.timeSlot}
+                  </span>
+                  <span className="truncate max-w-full text-[#857374]">
+                    {b.venue}
+                  </span>
+                </div>
+
+                <div
+                  className="flex items-center justify-between gap-2 pt-2 border-t border-[#f3dedf]"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <a
+                    href={`tel:${b.phone}`}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#fff0f1] px-3 py-1.5 text-[11px] font-bold text-[#4a1521]"
+                  >
+                    <Phone className="h-3.5 w-3.5" />
+                    <span dir="ltr">{b.phone}</span>
+                  </a>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBooking(b)}
+                      aria-label={t("معاينة تفاصيل الحجز", "Inspect booking details")}
+                      className="h-8 px-3 rounded-full bg-[#faeaeb] hover:bg-[#eedfe0] flex items-center gap-1 text-[11px] font-bold text-[#2f020d] cursor-pointer"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      <span>{t("التفاصيل", "Details")}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (
+                          confirm(
+                            t(
+                              `هل أنتِ متأكدة من حذف حجز #${b.ref} للعميلة "${b.clientName}" نهائياً؟`,
+                              `Are you sure you want to permanently delete booking #${b.ref} for "${b.clientName}"?`
+                            )
+                          )
+                        ) {
+                          deleteBooking(b.ref);
+                        }
+                      }}
+                      aria-label={t("حذف الحجز نهائياً", "Permanently delete booking")}
+                      className="h-8 w-8 rounded-full bg-white hover:bg-rose-50 text-rose-600 border border-[#eedfe0] flex items-center justify-center cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </Card>
+            ))
+          )}
+        </div>
+
+        {/* Desktop Table of Bookings */}
+        <div className="hidden md:block">
         <Table>
           <TableHeader>
             <TableRow>
@@ -281,6 +383,7 @@ export function AdminBookingsClient() {
             )}
           </TableBody>
         </Table>
+        </div>
 
         {/* Booking Details Inspector Dialog */}
         <Dialog

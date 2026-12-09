@@ -384,17 +384,17 @@ export function AdminChrome({
       {/* Top Fixed Admin Bar */}
       <header
         dir={dir}
-        className={`fixed top-0 h-20 bg-[#fff8f7]/95 backdrop-blur-xl border-b border-[#eedfe0] shadow-[0_2px_12px_rgba(74,21,33,0.04)] z-30 px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-3 ${
+        className={`fixed top-0 min-h-16 sm:min-h-20 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:py-0 bg-[#fff8f7]/95 backdrop-blur-xl border-b border-[#eedfe0] shadow-[0_2px_12px_rgba(74,21,33,0.04)] z-30 px-3.5 sm:px-6 lg:px-10 flex items-center justify-between gap-2 sm:gap-3 ${
           isEnglish ? "left-0 lg:left-72 right-0" : "right-0 lg:right-72 left-0"
         }`}
       >
-        {/* Start: Mobile Menu Button + Live Search */}
-        <div className="flex items-center gap-3 flex-1 max-w-xl">
+        {/* Start: Mobile Menu Button + Brand Mark + Live Search */}
+        <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-xl">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="فتح القائمة الإدارية"
-            className="lg:hidden h-11 w-11 shrink-0 rounded-full bg-[#faeaeb] border border-[#d7c1c3] flex items-center justify-center text-[#2f020d] hover:bg-[#eedfe0] transition-colors cursor-pointer"
+            className="lg:hidden h-10 w-10 sm:h-11 sm:w-11 shrink-0 rounded-full bg-[#faeaeb] border border-[#d7c1c3] flex items-center justify-center text-[#2f020d] hover:bg-[#eedfe0] transition-colors cursor-pointer"
           >
             <Menu className="h-5 w-5" />
           </button>
@@ -404,7 +404,7 @@ export function AdminChrome({
             <img
               src="/ak-monogram-hd.png"
               alt="أماني خليل"
-              className="h-9 w-9 rounded-lg object-contain bg-[#2f020d] p-1"
+              className="h-9 w-9 rounded-xl object-contain bg-[#2f020d] p-1 border border-[#eedfe0]"
             />
           </Link>
 
@@ -493,7 +493,7 @@ export function AdminChrome({
           <button
             type="button"
             onClick={onOpenManualBooking}
-            className="h-10 sm:h-11 px-3.5 sm:px-5 rounded-full bg-[#4a1521] hover:bg-[#2f020d] text-white text-xs sm:text-sm font-bold flex items-center gap-2 shadow-[0_4px_14px_rgba(74,21,33,0.2)] transition-all active:scale-[0.98] cursor-pointer"
+            className="hidden sm:flex h-10 sm:h-11 px-3.5 sm:px-5 rounded-full bg-[#4a1521] hover:bg-[#2f020d] text-white text-xs sm:text-sm font-bold items-center gap-2 shadow-[0_4px_14px_rgba(74,21,33,0.2)] transition-all active:scale-[0.98] cursor-pointer"
           >
             <PlusCircle className="h-4 w-4 text-[#fed65b]" />
             <span className="hidden md:inline">{t("إضافة حجز يدوي", "Add Manual Booking")}</span>
@@ -522,7 +522,7 @@ export function AdminChrome({
             <button
               type="button"
               onClick={() => setProfileMenuOpen((v) => !v)}
-              className="flex items-center gap-2.5 rounded-full bg-[#fff0f1] hover:bg-[#faeaeb] border border-[#eedfe0] p-1.5 pe-3 transition-colors cursor-pointer"
+              className="flex items-center gap-2 rounded-full bg-[#fff0f1] hover:bg-[#faeaeb] border border-[#eedfe0] p-1 xl:pe-3 transition-colors cursor-pointer"
             >
               <div className="h-8 w-8 rounded-full bg-[#4a1521] text-[#fed65b] flex items-center justify-center text-xs font-bold">
                 {t("أ.خ", "AK")}
