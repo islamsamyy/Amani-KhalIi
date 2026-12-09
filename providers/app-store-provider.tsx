@@ -161,11 +161,17 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshRef = useRef<() => Promise<void>>(async () => {});
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null);
 
   const refreshFromDatabase = useCallback(async () => {
     if (!isBrowserOnline()) {
       setIsOnline(false);
       return;
+    }
+
+    // Deduplicate concurrent refresh calls (mount + auth + realtime)
+    if (inFlightRefreshRef.current) {
+      return inFlightRefreshRef.current;
     }
 
     const supabase = createClient();
@@ -174,8 +180,9 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    setIsSyncing(true);
-    try {
+    const run = (async () => {
+      setIsSyncing(true);
+      try {
       // Flush any locally queued offline mutations first so server data never overwrites offline edits
       if (getOfflineQueue().length > 0) {
         const flushResult = await replayOfflineQueue(supabase);
@@ -476,7 +483,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       setIsSupabaseConnected(false);
     } finally {
       setIsSyncing(false);
+      inFlightRefreshRef.current = null;
     }
+    })();
+
+    inFlightRefreshRef.current = run;
+    return run;
   }, [seedDatabase]);
 
   const syncPendingChanges = useCallback(async () => {
@@ -641,46 +653,54 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
+    let realtimeTimer: ReturnType<typeof setTimeout> | null = null;
     const channel = supabase
       .channel("amani-atelier-live-sync")
       .on(
         "postgres_changes",
         { event: "*", schema: "public" },
         () => {
-          refreshFromDatabase();
+          if (realtimeTimer) clearTimeout(realtimeTimer);
+          realtimeTimer = setTimeout(() => {
+            void refreshFromDatabase();
+          }, 800);
         }
       )
       .subscribe();
 
     return () => {
+      if (realtimeTimer) clearTimeout(realtimeTimer);
       authSub.unsubscribe();
       supabase.removeChannel(channel);
     };
   }, [refreshFromDatabase]);
 
-  // Save state snapshot to localStorage for instant offline resilience
+  // Save state snapshot to localStorage (debounced to keep UI thread smooth)
   useEffect(() => {
     if (!isLoaded) return;
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          packages,
-          addons,
-          areas,
-          faqs,
-          gallery,
-          bookings,
-          invoices,
-          customers,
-          reviews,
-          blogPosts,
-          blockedDates,
-          selectedPackageId,
-          lastConfirmedBooking,
-        })
-      );
-    } catch {}
+    const timer = window.setTimeout(() => {
+      try {
+        localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            packages,
+            addons,
+            areas,
+            faqs,
+            gallery,
+            bookings,
+            invoices,
+            customers,
+            reviews,
+            blogPosts,
+            blockedDates,
+            selectedPackageId,
+            lastConfirmedBooking,
+          })
+        );
+      } catch {}
+    }, 500);
+    return () => window.clearTimeout(timer);
   }, [
     isLoaded,
     packages,

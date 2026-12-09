@@ -18,9 +18,17 @@ import {
   ShieldCheck,
   Minus,
 } from "lucide-react";
-import { SiteHeader } from "@/components/site-header";
-import { AdminChrome } from "@/components/admin-chrome";
+import dynamic from "next/dynamic";
 import { useAppStore } from "@/providers/app-store-provider";
+
+const SiteHeader = dynamic(
+  () => import("@/components/site-header").then((m) => m.SiteHeader),
+  { ssr: true }
+);
+const AdminChrome = dynamic(
+  () => import("@/components/admin-chrome").then((m) => m.AdminChrome),
+  { ssr: true }
+);
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";

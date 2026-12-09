@@ -92,6 +92,12 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
         if (event.data?.type === "PRECACHE_COMPLETE") {
           setIsCachingOffline(false);
           setOfflineReady(true);
+          try {
+            localStorage.setItem(
+              "amani_sw_precached_at_v2",
+              String(Date.now())
+            );
+          } catch {}
           if (showPrecacheToastRef.current) {
             showPrecacheToastRef.current = false;
             toast.success(
@@ -144,19 +150,36 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
       });
   }, []);
 
-  // Automatically pre-cache all authenticated admin routes once the admin opens the dashboard online
+  // Automatically pre-cache authenticated admin routes in the background when idle
+  // (at most once every 12 hours, so initial page load is never slowed down)
   useEffect(() => {
     if (
-      swRegistered &&
-      pathname.startsWith("/admin") &&
-      pathname !== "/admin/login" &&
-      !hasAutoPrecachedRef.current &&
-      typeof navigator !== "undefined" &&
-      navigator.onLine !== false
+      !swRegistered ||
+      !pathname.startsWith("/admin") ||
+      pathname === "/admin/login" ||
+      hasAutoPrecachedRef.current ||
+      typeof navigator === "undefined" ||
+      navigator.onLine === false
     ) {
-      hasAutoPrecachedRef.current = true;
-      cacheAdminForOffline(false);
+      return;
     }
+
+    try {
+      const last = Number(localStorage.getItem("amani_sw_precached_at_v2") || "0");
+      const twelveHoursMs = 12 * 60 * 60 * 1000;
+      if (last && Date.now() - last < twelveHoursMs) {
+        hasAutoPrecachedRef.current = true;
+        setOfflineReady(true);
+        return;
+      }
+    } catch {}
+
+    hasAutoPrecachedRef.current = true;
+    const timer = window.setTimeout(() => {
+      cacheAdminForOffline(false);
+    }, 4000);
+
+    return () => window.clearTimeout(timer);
   }, [swRegistered, pathname, cacheAdminForOffline]);
 
   const triggerInstall = useCallback(async () => {

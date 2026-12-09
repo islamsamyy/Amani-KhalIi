@@ -177,6 +177,9 @@ export function AdminBookingsClient() {
                 <TabsTrigger value="COMPLETED" className="rounded-full text-xs font-semibold px-3">
                   {t("مكتمل", "Completed")} ({bookings.filter((b) => b.status === "COMPLETED").length})
                 </TabsTrigger>
+                <TabsTrigger value="CANCELLED" className="rounded-full text-xs font-semibold px-3">
+                  {t("ملغي", "Cancelled")} ({bookings.filter((b) => b.status === "CANCELLED").length})
+                </TabsTrigger>
               </TabsList>
             </Tabs>
 

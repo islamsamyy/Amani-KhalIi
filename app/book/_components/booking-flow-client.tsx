@@ -27,6 +27,13 @@ import {
   Info,
 } from "lucide-react";
 import { toast } from "sonner";
+import { calculateBookingPricing } from "@/features/booking/pricing";
+
+function getDefaultBookingDate(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 7);
+  return d.toISOString().split("T")[0];
+}
 
 export function BookingFlowClient() {
   const router = useRouter();
@@ -45,7 +52,7 @@ export function BookingFlowClient() {
 
   // Form selections
   const [selectedPkgId, setSelectedPkgId] = useState(selectedPackageId || "vip-bridal");
-  const [selectedDate, setSelectedDate] = useState("2025-10-18");
+  const [selectedDate, setSelectedDate] = useState(getDefaultBookingDate);
   const [selectedTimeSlot, setSelectedTimeSlot] = useState("عصراً (02:00 م)");
   const [locationType, setLocationType] = useState<"HOTEL_HALL" | "CLIENT_HOME" | "STUDIO">("HOTEL_HALL");
   const [venueName, setVenueName] = useState("فندق الريتز-كارلتون، الرياض");
@@ -71,21 +78,24 @@ export function BookingFlowClient() {
   const pkg = packages.find((p) => p.id === selectedPkgId) || packages[0];
   const area = areas.find((a) => a.id === selectedAreaId) || areas[0];
 
-  // Pricing calculations
+  // Pricing calculations (display-only estimate; DB recomputes authoritative price in create_booking())
   const basePrice = pkg.price;
   const isVipBridal = pkg.id === "vip-bridal";
-  const travelFee = isVipBridal || locationType === "STUDIO" ? 0 : area.travelFee;
-
-  let addonsTotal = 0;
-  for (const aid of selectedAddonIds) {
-    const item = addons.find((a) => a.id === aid);
-    if (item) addonsTotal += item.price;
-  }
-
-  const grandTotal = basePrice + addonsTotal + travelFee;
-  // Display-only estimate; the database recomputes the authoritative price in create_booking().
-  const depositTotal = Math.round((grandTotal * (pkg.depositPercentage ?? 30)) / 100);
-  const remainingTotal = grandTotal - depositTotal;
+  const {
+    addonsTotal,
+    travelFee,
+    grandTotal,
+    depositAmount: depositTotal,
+    remainingAmount: remainingTotal,
+  } = calculateBookingPricing({
+    basePrice,
+    addonIds: selectedAddonIds,
+    addonsCatalog: addons,
+    locationType,
+    areaFee: area?.travelFee ?? 0,
+    isVipBridal,
+    depositPercentage: pkg.depositPercentage ?? 30,
+  });
 
   const toggleAddon = (id: string) => {
     setSelectedAddonIds((prev) =>
@@ -94,15 +104,21 @@ export function BookingFlowClient() {
   };
 
   const handleSubmit = () => {
-    const finalName = brideName.trim() || (document.getElementById("bride-name") as HTMLInputElement)?.value?.trim() || "العنود بنت خالد";
-    const finalPhone = bridePhone.trim() || (document.getElementById("bride-phone") as HTMLInputElement)?.value?.trim() || "0559876543";
+    const finalName =
+      brideName.trim() ||
+      (document.getElementById("bride-name") as HTMLInputElement)?.value?.trim() ||
+      "";
+    const finalPhone =
+      bridePhone.trim() ||
+      (document.getElementById("bride-phone") as HTMLInputElement)?.value?.trim() ||
+      "";
 
     if (!finalName) {
-      toast.error("يرجى إدخال اسم العروس الكريم لتأكيد الحجز");
+      toast.error(t("يرجى إدخال اسم العروس الكريم لتأكيد الحجز", "Please enter the bride's name to confirm booking"));
       return;
     }
     if (!finalPhone) {
-      toast.error("يرجى إدخال رقم الجوال المعتمد للتواصل واستلام العقد");
+      toast.error(t("يرجى إدخال رقم الجوال المعتمد للتواصل واستلام العقد", "Please enter a valid mobile number for confirmation"));
       return;
     }
 

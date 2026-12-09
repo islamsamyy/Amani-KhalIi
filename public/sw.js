@@ -1,5 +1,5 @@
 // Amani Khalil Admin & Offline PWA Service Worker
-const SW_VERSION = "v1";
+const SW_VERSION = "v2";
 const SHELL_CACHE = `amani-shell-${SW_VERSION}`;
 const PAGES_CACHE = `amani-pages-${SW_VERSION}`;
 const ASSETS_CACHE = `amani-assets-${SW_VERSION}`;
@@ -86,22 +86,21 @@ async function precacheRoutes(routes) {
   const cache = await caches.open(PAGES_CACHE);
   let cachedCount = 0;
 
-  await Promise.allSettled(
-    routes.map(async (route) => {
-      try {
-        const res = await fetch(route, {
-          credentials: "include",
-          headers: { Accept: "text/html" },
-        });
-        if (isCacheablePageResponse(new URL(route, self.location.origin).href, res)) {
-          await cache.put(route, res.clone());
-          cachedCount += 1;
-        }
-      } catch {
-        // Ignore individual failures when offline or unauthenticated
+  // Fetch sequentially so background precaching never saturates mobile bandwidth
+  for (const route of routes) {
+    try {
+      const res = await fetch(route, {
+        credentials: "include",
+        headers: { Accept: "text/html" },
+      });
+      if (isCacheablePageResponse(new URL(route, self.location.origin).href, res)) {
+        await cache.put(route, res.clone());
+        cachedCount += 1;
       }
-    })
-  );
+    } catch {
+      // Ignore individual failures when offline or unauthenticated
+    }
+  }
 
   return cachedCount;
 }
@@ -136,7 +135,7 @@ self.addEventListener("message", (event) => {
   }
 });
 
-async function networkFirstWithTimeout(request, cacheName, timeoutMs = 4500) {
+async function networkFirstWithTimeout(request, cacheName, timeoutMs = 2500) {
   const cache = await caches.open(cacheName);
   const url = new URL(request.url);
   const normalizedKey = url.pathname;

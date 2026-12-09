@@ -128,7 +128,7 @@ describe("Dynamic Notifications Center & Navigation Badges", () => {
     });
   });
 
-  it("renders live dynamic notifications instead of hardcoded mock strings", () => {
+  it("renders live dynamic notifications instead of hardcoded mock strings", async () => {
     render(
       <InteractiveShell>
         <div>Admin Content</div>
@@ -136,7 +136,7 @@ describe("Dynamic Notifications Center & Navigation Badges", () => {
     );
 
     // Open notifications dialog by clicking the bell button
-    const bellBtn = screen.getByRole("button", { name: "الإشعارات" });
+    const bellBtn = await screen.findByRole("button", { name: "الإشعارات" });
     fireEvent.click(bellBtn);
 
     // Dialog should display live pending booking alert for "عبير السبيعي"
@@ -151,14 +151,14 @@ describe("Dynamic Notifications Center & Navigation Badges", () => {
     expect(screen.queryByText("نورة السديري")).not.toBeInTheDocument();
   });
 
-  it("clears unread badge when clicking 'تحديد الكل كمقروء'", () => {
+  it("clears unread badge when clicking 'تحديد الكل كمقروء'", async () => {
     render(
       <InteractiveShell>
         <div>Admin Content</div>
       </InteractiveShell>
     );
 
-    const bellBtn = screen.getByRole("button", { name: "الإشعارات" });
+    const bellBtn = await screen.findByRole("button", { name: "الإشعارات" });
     fireEvent.click(bellBtn);
 
     const clearBtn = screen.getByRole("button", { name: "تحديد الكل كمقروء" });

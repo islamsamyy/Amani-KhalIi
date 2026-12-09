@@ -22,6 +22,25 @@ export async function POST() {
     );
   }
 
+  // Security guard: allow seeding only in non-production, for authenticated admins,
+  // or during initial empty-database bootstrap (when service_packages has 0 rows).
+  const isProd = process.env.NODE_ENV === "production";
+  if (isProd) {
+    const [{ data: isAdmin }, { count }] = await Promise.all([
+      supabase.rpc("is_admin"),
+      supabase
+        .from("service_packages")
+        .select("id", { count: "exact", head: true }),
+    ]);
+
+    if (isAdmin !== true && (count ?? 0) > 0) {
+      return NextResponse.json(
+        { ok: false, error: "Forbidden: admin privileges required to seed." },
+        { status: 403 }
+      );
+    }
+  }
+
   try {
     await supabase.from("service_packages").upsert(
       INITIAL_PACKAGES.map((p) => ({

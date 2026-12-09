@@ -85,17 +85,34 @@ export function ConfirmationClient() {
     const urlName = (params.get("name") || "").trim();
     const urlPhone = (params.get("phone") || "").trim();
 
-    // 1. Try matching from Zustand bookings (persistent store)
-    let sessionBooking: any = null;
+    // 1. Try matching from persistent store / storage
+    interface SessionBookingShape {
+      ref?: string;
+      brideName?: string;
+      bridePhone?: string;
+      pkgTitle?: string;
+      date?: string;
+      venue?: string;
+      grandTotal?: number;
+      deposit?: number;
+      remaining?: number;
+    }
+    interface LocalLookupShape {
+      ref?: string;
+      name?: string;
+      phone?: string;
+    }
+
+    let sessionBooking: SessionBookingShape | null = null;
     try {
       const raw = sessionStorage.getItem("amani_last_booking");
-      if (raw) sessionBooking = JSON.parse(raw);
+      if (raw) sessionBooking = JSON.parse(raw) as SessionBookingShape;
     } catch {}
 
-    let localLookup: any = null;
+    let localLookup: LocalLookupShape | null = null;
     try {
       const rawLookup = localStorage.getItem("amani_booking_lookup");
-      if (rawLookup) localLookup = JSON.parse(rawLookup);
+      if (rawLookup) localLookup = JSON.parse(rawLookup) as LocalLookupShape;
     } catch {}
 
     const targetRef =
