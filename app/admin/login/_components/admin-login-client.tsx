@@ -325,6 +325,7 @@ const handleSubmit = async (e: React.FormEvent) => {
                 {/* Form */}
                 <form
                   data-react-form="true"
+                  autoComplete="off"
                   onSubmit={handleSubmit}
                   className="space-y-4"
                 >
@@ -333,18 +334,22 @@ const handleSubmit = async (e: React.FormEvent) => {
                       <Label className="text-xs font-semibold text-[#2f020d]">
                         {t("البريد الإلكتروني الإداري", "Admin Email")}
                       </Label>
-                      <div className="relative">
-                        <Input
+                      <div
+                        dir="ltr"
+                        className="flex items-center gap-2.5 h-11 w-full rounded-xl border border-[#d7c1c3] bg-[#fff8f7] px-3.5 focus-within:ring-2 focus-within:ring-[#735c00]/40 focus-within:border-[#735c00] transition-colors"
+                      >
+                        <Mail className="w-4 h-4 text-[#795900] shrink-0" />
+                        <input
                           type="email"
+                          name="admin_email"
                           dir="ltr"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          autoComplete="username"
+                          autoComplete="off"
                           placeholder="name@domain.sa"
-                          className="pl-10 pr-4 bg-[#fff8f7] border-[#d7c1c3] text-xs h-11 rounded-xl text-left font-mono"
+                          className="flex-1 min-w-0 bg-transparent text-xs text-left font-mono text-[#211a1b] placeholder:text-[#857374] focus:outline-none"
                           required
                         />
-                        <Mail className="w-4 h-4 text-[#795900] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
                     </div>
 
@@ -361,23 +366,27 @@ const handleSubmit = async (e: React.FormEvent) => {
                           {t("الدخول عبر رمز OTP؟", "Sign in with OTP?")}
                         </button>
                       </div>
-                      <div className="relative">
-                        <Input
+                      <div
+                        dir="ltr"
+                        className="flex items-center gap-2.5 h-11 w-full rounded-xl border border-[#d7c1c3] bg-[#fff8f7] px-3.5 focus-within:ring-2 focus-within:ring-[#735c00]/40 focus-within:border-[#735c00] transition-colors"
+                      >
+                        <KeyRound className="w-4 h-4 text-[#795900] shrink-0" />
+                        <input
                           type={showPassword ? "text" : "password"}
+                          name="admin_password"
                           dir="ltr"
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
-                          autoComplete="current-password"
+                          autoComplete="new-password"
                           placeholder="••••••••••••"
                           minLength={6}
-                          className="pl-10 pr-10 bg-[#fff8f7] border-[#d7c1c3] text-xs h-11 rounded-xl text-left"
+                          className="flex-1 min-w-0 bg-transparent text-xs text-left text-[#211a1b] placeholder:text-[#857374] focus:outline-none"
                           required={tab === "pass"}
                         />
-                        <KeyRound className="w-4 h-4 text-[#795900] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
-                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#524345] hover:text-[#2f020d] cursor-pointer"
+                          className="shrink-0 text-[#524345] hover:text-[#2f020d] cursor-pointer"
                           aria-label="إظهار كلمة المرور"
                         >
                           {showPassword ? (
@@ -395,18 +404,22 @@ const handleSubmit = async (e: React.FormEvent) => {
                       <Label className="text-xs font-semibold text-[#2f020d]">
                         {t("البريد الإلكتروني الإداري لاستلام رمز التحقق (Magic Link / OTP)", "Admin Email for Verification Code (Magic Link / OTP)")}
                       </Label>
-                      <div className="relative">
-                        <Input
+                      <div
+                        dir="ltr"
+                        className="flex items-center gap-2.5 h-11 w-full rounded-xl border border-[#d7c1c3] bg-[#fff8f7] px-3.5 focus-within:ring-2 focus-within:ring-[#735c00]/40 focus-within:border-[#735c00] transition-colors"
+                      >
+                        <Mail className="w-4 h-4 text-[#795900] shrink-0" />
+                        <input
                           type="email"
+                          name="admin_otp_email"
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
-                          autoComplete="email"
+                          autoComplete="off"
                           placeholder="name@domain.sa"
-                          className="pl-10 pr-4 bg-[#fff8f7] border-[#d7c1c3] text-xs h-11 rounded-xl font-mono text-left"
+                          className="flex-1 min-w-0 bg-transparent text-xs font-mono text-left text-[#211a1b] placeholder:text-[#857374] focus:outline-none"
                           dir="ltr"
                           required={tab === "otp"}
                         />
-                        <Mail className="w-4 h-4 text-[#795900] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
                       {otpSent && (
                         <div className="pt-2 space-y-1.5">
