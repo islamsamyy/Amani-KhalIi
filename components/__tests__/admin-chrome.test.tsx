@@ -96,6 +96,10 @@ describe("AdminChrome - Navigation Menu & Interactive Buttons", () => {
       setLastConfirmedBooking: vi.fn(),
       isSupabaseConnected: true,
       isSyncing: false,
+      isOnline: true,
+      pendingSyncCount: 0,
+      lastSyncedAt: null,
+      syncPendingChanges: vi.fn().mockResolvedValue({ synced: 0, remaining: 0, failed: 0 }),
       currentUser: {
         id: "mock-user-1",
         app_metadata: {},

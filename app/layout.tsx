@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { AppStoreProvider } from "@/providers/app-store-provider";
 import { ThemeProvider } from "@/providers/theme-provider";
 import { LanguageProvider } from "@/providers/language-provider";
+import { PwaProvider } from "@/providers/pwa-provider";
 import { InteractiveShell } from "@/components/interactive-shell";
 import { Toaster } from "@/components/ui/sonner";
 import { Analytics } from "@vercel/analytics/next";
@@ -11,14 +12,30 @@ import Script from "next/script";
 
 const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("amani_theme_v1");if(t==="dark"||(!t&&window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches)){document.documentElement.classList.add("dark");document.documentElement.setAttribute("data-theme","dark");document.documentElement.style.colorScheme="dark";}else{document.documentElement.classList.remove("dark");document.documentElement.setAttribute("data-theme","light");document.documentElement.style.colorScheme="light";}var l=localStorage.getItem("amani_lang_v1");if(l==="en"){document.documentElement.lang="en";document.documentElement.dir="ltr";}}catch(e){}})();`;
 
+export const viewport: Viewport = {
+  themeColor: "#4a1521",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata: Metadata = {
   title: "أماني خليل | خبيرة التجميل ومكياج العرائس بالرياض",
   description:
     "الموقع الرسمي لخبيرة التجميل أماني خليل - جلسات مكياج منزلية خاصة وفاخرة بالرياض للعرائس، السهرات، والمناسبات الملكية.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "أماني | الإدارة",
+  },
   icons: {
-    icon: [{ url: "/site-icon.png", type: "image/png" }],
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
     shortcut: ["/site-icon.png"],
-    apple: [{ url: "/site-icon.png", sizes: "180x180", type: "image/png" }],
+    apple: [{ url: "/icons/icon-192.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
@@ -52,10 +69,12 @@ export default function RootLayout({
       >
         <LanguageProvider>
           <ThemeProvider>
-            <AppStoreProvider>
-              <InteractiveShell>{children}</InteractiveShell>
-              <Toaster />
-            </AppStoreProvider>
+            <PwaProvider>
+              <AppStoreProvider>
+                <InteractiveShell>{children}</InteractiveShell>
+                <Toaster />
+              </AppStoreProvider>
+            </PwaProvider>
           </ThemeProvider>
         </LanguageProvider>
         <Analytics />

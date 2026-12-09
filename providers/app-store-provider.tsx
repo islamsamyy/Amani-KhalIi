@@ -35,6 +35,15 @@ import {
 } from "@/features/data/initial-data";
 import { toast } from "sonner";
 import { FALLBACK_GALLERY_IMAGE, normalizeImageSrc } from "@/lib/image-upload";
+import {
+  LAST_SYNCED_KEY,
+  enqueueOfflineMutation,
+  getOfflineQueue,
+  isBrowserOnline,
+  isLikelyNetworkError,
+  replayOfflineQueue,
+  type NewOfflineMutation,
+} from "@/lib/offline-queue";
 
 interface AppStoreContextType {
   packages: ServicePackage[];
@@ -53,11 +62,15 @@ interface AppStoreContextType {
   lastConfirmedBooking: BookingRecord | null;
   setLastConfirmedBooking: (booking: BookingRecord | null) => void;
 
-  // Supabase & Auth state
+  // Supabase, Auth & Offline Sync state
   isSupabaseConnected: boolean;
   isSyncing: boolean;
+  isOnline: boolean;
+  pendingSyncCount: number;
+  lastSyncedAt: string | null;
   currentUser: User | null;
   refreshFromDatabase: () => Promise<void>;
+  syncPendingChanges: () => Promise<{ synced: number; remaining: number; failed: number }>;
   seedDatabase: () => Promise<boolean>;
   configureSupabaseConnection: (url: string, key?: string) => Promise<boolean>;
   signOutAdmin: () => Promise<void>;
@@ -127,7 +140,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const [isLoaded, setIsLoaded] = useState(false);
   const [isSupabaseConnected, setIsSupabaseConnected] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isOnline, setIsOnline] = useState(true);
+  const [pendingSyncCount, setPendingSyncCount] = useState(0);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+
+  const queueMutation = useCallback((mutation: NewOfflineMutation) => {
+    const next = enqueueOfflineMutation(mutation);
+    setPendingSyncCount(next.length);
+  }, []);
 
   const seedDatabase = useCallback(async (): Promise<boolean> => {
     try {
@@ -142,6 +163,11 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   const refreshRef = useRef<() => Promise<void>>(async () => {});
 
   const refreshFromDatabase = useCallback(async () => {
+    if (!isBrowserOnline()) {
+      setIsOnline(false);
+      return;
+    }
+
     const supabase = createClient();
     if (!supabase) {
       setIsSupabaseConnected(false);
@@ -150,6 +176,15 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
     setIsSyncing(true);
     try {
+      // Flush any locally queued offline mutations first so server data never overwrites offline edits
+      if (getOfflineQueue().length > 0) {
+        const flushResult = await replayOfflineQueue(supabase);
+        setPendingSyncCount(flushResult.remaining);
+        if (flushResult.remaining > 0) {
+          // Still unable to reach Supabase; keep local optimistic state intact
+          return;
+        }
+      }
       const [
         pkgRes,
         addonRes,
@@ -428,6 +463,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         if (!blkRes.error && blkRes.data) {
           setBlockedDates(blkRes.data.map((d) => d.date));
         }
+
+        const nowIso = new Date().toISOString();
+        setLastSyncedAt(nowIso);
+        try {
+          localStorage.setItem(LAST_SYNCED_KEY, nowIso);
+        } catch {}
       } else {
         setIsSupabaseConnected(false);
       }
@@ -437,6 +478,37 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       setIsSyncing(false);
     }
   }, [seedDatabase]);
+
+  const syncPendingChanges = useCallback(async () => {
+    if (!isBrowserOnline()) {
+      setIsOnline(false);
+      return { synced: 0, remaining: getOfflineQueue().length, failed: 0 };
+    }
+
+    const supabase = createClient();
+    if (!supabase) {
+      return { synced: 0, remaining: getOfflineQueue().length, failed: 0 };
+    }
+
+    setIsSyncing(true);
+    try {
+      const result = await replayOfflineQueue(supabase);
+      setPendingSyncCount(result.remaining);
+      if (result.synced > 0) {
+        const nowIso = new Date().toISOString();
+        setLastSyncedAt(nowIso);
+        toast.success(
+          `تمت مزامنة ${result.synced} ${result.synced === 1 ? "تعديل" : "تعديلات"} مع قاعدة البيانات بنجاح ✨`
+        );
+      }
+      if (result.remaining === 0 && refreshRef.current) {
+        await refreshRef.current();
+      }
+      return result;
+    } finally {
+      setIsSyncing(false);
+    }
+  }, []);
 
   useEffect(() => {
     refreshRef.current = refreshFromDatabase;
@@ -480,6 +552,37 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     toast.success("تم تسجيل الخروج الآمن بنجاح");
   }, []);
 
+  // Track browser online/offline state and auto-sync queued mutations upon reconnect
+  useEffect(() => {
+    setIsOnline(isBrowserOnline());
+    setPendingSyncCount(getOfflineQueue().length);
+    try {
+      const savedSync = localStorage.getItem(LAST_SYNCED_KEY);
+      if (savedSync) setLastSyncedAt(savedSync);
+    } catch {}
+
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (getOfflineQueue().length > 0) {
+        void syncPendingChanges();
+      } else if (refreshRef.current) {
+        void refreshRef.current();
+      }
+    };
+
+    const handleOffline = () => {
+      setIsOnline(false);
+      toast.info("أنتِ الآن في وضع عدم الاتصال — سيتم حفظ تعديلاتكِ محلياً ومزامنتها تلقائياً.");
+    };
+
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [syncPendingChanges]);
+
   // Load localStorage fallback first, then sync live from Supabase + subscribe to Realtime + Auth
   useEffect(() => {
     try {
@@ -487,6 +590,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed.packages) setPackages(parsed.packages);
+        if (parsed.addons) setAddons(parsed.addons);
+        if (parsed.areas) setAreas(parsed.areas);
+        if (parsed.faqs) setFaqs(parsed.faqs);
+        if (parsed.gallery) setGallery(parsed.gallery);
         if (
           Array.isArray(parsed.bookings) &&
           parsed.bookings.length > 0 &&
@@ -508,7 +615,7 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     setIsLoaded(true);
 
     const { isConfigured } = getSupabaseConfig();
-    if (!isConfigured) return;
+    if (!isConfigured || !isBrowserOnline()) return;
 
     refreshFromDatabase();
 
@@ -559,6 +666,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         STORAGE_KEY,
         JSON.stringify({
           packages,
+          addons,
+          areas,
+          faqs,
+          gallery,
           bookings,
           invoices,
           customers,
@@ -573,6 +684,10 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
   }, [
     isLoaded,
     packages,
+    addons,
+    areas,
+    faqs,
+    gallery,
     bookings,
     invoices,
     customers,
@@ -816,50 +931,71 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         : [crmCustomer, ...prev]
     );
 
+    const rpcPayload = {
+      id: newBooking.id,
+      ref: newBooking.ref,
+      client_name: newBooking.clientName,
+      phone: newBooking.phone,
+      package_id: newBooking.packageId,
+      date: newBooking.date,
+      time_slot: newBooking.timeSlot,
+      location_type: newBooking.locationType,
+      venue: newBooking.venue,
+      area_id: newBooking.areaId,
+      total_amount: newBooking.totalAmount,
+      deposit_amount: newBooking.depositAmount,
+      remaining_amount: newBooking.remainingAmount,
+      status: newBooking.status,
+      addon_ids: newBooking.addonIds,
+      notes: newBooking.notes ?? "",
+      skin_type: bookingData.skinType ?? "",
+      invoice: {
+        id: newInvoice.id,
+        invoice_number: newInvoice.invoiceNumber,
+        issue_date: newInvoice.issueDate,
+        payment_method: newInvoice.paymentMethod,
+        status: newInvoice.status,
+      },
+    };
+
+    if (!isBrowserOnline()) {
+      queueMutation({ type: "create_booking", payload: rpcPayload });
+      toast.info("تم حفظ الحجز محلياً (وضع عدم الاتصال) — سيزامن تلقائياً عند عودة الإنترنت.");
+      return newBooking;
+    }
+
     const supabase = createClient();
     if (supabase) {
       void (async () => {
-        const { error } = await supabase.rpc("create_booking", {
-          p: {
-            id: newBooking.id,
-            ref: newBooking.ref,
-            client_name: newBooking.clientName,
-            phone: newBooking.phone,
-            package_id: newBooking.packageId,
-            date: newBooking.date,
-            time_slot: newBooking.timeSlot,
-            location_type: newBooking.locationType,
-            venue: newBooking.venue,
-            area_id: newBooking.areaId,
-            total_amount: newBooking.totalAmount,
-            deposit_amount: newBooking.depositAmount,
-            remaining_amount: newBooking.remainingAmount,
-            status: newBooking.status,
-            addon_ids: newBooking.addonIds,
-            notes: newBooking.notes ?? "",
-            skin_type: bookingData.skinType ?? "",
-            invoice: {
-              id: newInvoice.id,
-              invoice_number: newInvoice.invoiceNumber,
-              issue_date: newInvoice.issueDate,
-              payment_method: newInvoice.paymentMethod,
-              status: newInvoice.status,
-            },
-          },
-        });
-        if (error) {
-          const msg = error.message || "";
-          toast.error(
-            msg.includes("DATE_BLOCKED")
-              ? "هذا التاريخ غير متاح للحجز."
-              : "تعذر حفظ الحجز في قاعدة البيانات. يرجى المحاولة مرة أخرى."
-          );
-          setBookings((prev) => prev.filter((b) => b.ref !== newBooking.ref));
-          setInvoices((prev) =>
-            prev.filter((i) => i.bookingRef !== newBooking.ref)
-          );
+        try {
+          const { error } = await supabase.rpc("create_booking", {
+            p: rpcPayload,
+          });
+          if (error) {
+            if (isLikelyNetworkError(error)) {
+              queueMutation({ type: "create_booking", payload: rpcPayload });
+              toast.info("تم حفظ الحجز محلياً وسيُزامن تلقائياً عند عودة الاتصال.");
+              return;
+            }
+            const msg = error.message || "";
+            toast.error(
+              msg.includes("DATE_BLOCKED")
+                ? "هذا التاريخ غير متاح للحجز."
+                : "تعذر حفظ الحجز في قاعدة البيانات. يرجى المحاولة مرة أخرى."
+            );
+            setBookings((prev) => prev.filter((b) => b.ref !== newBooking.ref));
+            setInvoices((prev) =>
+              prev.filter((i) => i.bookingRef !== newBooking.ref)
+            );
+            return;
+          }
+          if (refreshRef.current) await refreshRef.current();
+        } catch (err) {
+          if (isLikelyNetworkError(err)) {
+            queueMutation({ type: "create_booking", payload: rpcPayload });
+            toast.info("تم حفظ الحجز محلياً وسيُزامن تلقائياً عند عودة الاتصال.");
+          }
         }
-        if (refreshRef.current) await refreshRef.current();
       })();
     }
 
@@ -888,21 +1024,38 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       );
     }
 
+    if (!isBrowserOnline()) {
+      queueMutation({ type: "update_booking_status", payload: { ref, status } });
+      toast.success(`تم تحديث الحجز #${ref} محلياً (سيُزامن عند الاتصال)`);
+      return;
+    }
+
     toast.success(`تم تحديث حالة الحجز #${ref} إلى: ${status}`);
 
     const supabase = createClient();
     if (supabase) {
       void (async () => {
-        const { error } = await supabase.rpc("admin_update_booking_status", {
-          p_ref: ref,
-          p_status: status,
-        });
-        if (error) {
-          toast.error("تعذر تحديث حالة الحجز في قاعدة البيانات", {
-            description: error.message,
+        try {
+          const { error } = await supabase.rpc("admin_update_booking_status", {
+            p_ref: ref,
+            p_status: status,
           });
+          if (error) {
+            if (isLikelyNetworkError(error)) {
+              queueMutation({ type: "update_booking_status", payload: { ref, status } });
+              toast.info("تم حفظ التحديث محلياً وسيُزامن عند عودة الإنترنت.");
+              return;
+            }
+            toast.error("تعذر تحديث حالة الحجز في قاعدة البيانات", {
+              description: error.message,
+            });
+          }
+          if (refreshRef.current) await refreshRef.current();
+        } catch (err) {
+          if (isLikelyNetworkError(err)) {
+            queueMutation({ type: "update_booking_status", payload: { ref, status } });
+          }
         }
-        if (refreshRef.current) await refreshRef.current();
       })();
     }
   };
@@ -918,20 +1071,46 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       prev.filter((b) => b.ref !== targetRef && b.id !== targetId)
     );
     setInvoices((prev) => prev.filter((i) => i.bookingRef !== targetRef));
+
+    if (!isBrowserOnline()) {
+      queueMutation({
+        type: "delete_booking",
+        payload: { ref: targetRef, id: targetId },
+      });
+      toast.success(`تم حذف الحجز #${targetRef.replace(/^#/, "")} محلياً (سيُزامن عند الاتصال)`);
+      return;
+    }
+
     toast.success(`تم حذف الحجز #${targetRef.replace(/^#/, "")} بنجاح`);
 
     const supabase = createClient();
     if (supabase) {
       void (async () => {
-        const rpcRes = await supabase.rpc("admin_delete_booking", {
-          p_ref: targetRef,
-        });
-        if (rpcRes.error) {
-          await supabase.from("invoices").delete().eq("booking_ref", targetRef);
-          await supabase
-            .from("bookings")
-            .delete()
-            .or(`ref.eq.${targetRef},id.eq.${targetId}`);
+        try {
+          const rpcRes = await supabase.rpc("admin_delete_booking", {
+            p_ref: targetRef,
+          });
+          if (rpcRes.error) {
+            if (isLikelyNetworkError(rpcRes.error)) {
+              queueMutation({
+                type: "delete_booking",
+                payload: { ref: targetRef, id: targetId },
+              });
+              return;
+            }
+            await supabase.from("invoices").delete().eq("booking_ref", targetRef);
+            await supabase
+              .from("bookings")
+              .delete()
+              .or(`ref.eq.${targetRef},id.eq.${targetId}`);
+          }
+        } catch (err) {
+          if (isLikelyNetworkError(err)) {
+            queueMutation({
+              type: "delete_booking",
+              payload: { ref: targetRef, id: targetId },
+            });
+          }
         }
       })();
     }
@@ -941,19 +1120,34 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     setInvoices((prev) =>
       prev.filter((i) => i.id !== idOrNum && i.invoiceNumber !== idOrNum)
     );
+    if (!isBrowserOnline()) {
+      queueMutation({ type: "delete_invoice", payload: { idOrNum } });
+      toast.success("تم حذف الفاتورة محلياً (ستُزامن عند الاتصال)");
+      return;
+    }
     toast.success("تم حذف الفاتورة بنجاح");
 
     const supabase = createClient();
     if (supabase) {
       void (async () => {
-        const rpcRes = await supabase.rpc("admin_delete_invoice", {
-          p_id: idOrNum,
-        });
-        if (rpcRes.error) {
-          await supabase
-            .from("invoices")
-            .delete()
-            .or(`id.eq.${idOrNum},invoice_number.eq.${idOrNum}`);
+        try {
+          const rpcRes = await supabase.rpc("admin_delete_invoice", {
+            p_id: idOrNum,
+          });
+          if (rpcRes.error) {
+            if (isLikelyNetworkError(rpcRes.error)) {
+              queueMutation({ type: "delete_invoice", payload: { idOrNum } });
+              return;
+            }
+            await supabase
+              .from("invoices")
+              .delete()
+              .or(`id.eq.${idOrNum},invoice_number.eq.${idOrNum}`);
+          }
+        } catch (err) {
+          if (isLikelyNetworkError(err)) {
+            queueMutation({ type: "delete_invoice", payload: { idOrNum } });
+          }
         }
       })();
     }
@@ -961,16 +1155,31 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
 
   const deleteCustomer = (id: string) => {
     setCustomers((prev) => prev.filter((c) => c.id !== id));
+    if (!isBrowserOnline()) {
+      queueMutation({ type: "delete_customer", payload: { id } });
+      toast.success("تم حذف ملف العميلة محلياً (سيُزامن عند الاتصال)");
+      return;
+    }
     toast.success("تم حذف ملف العميلة بنجاح");
 
     const supabase = createClient();
     if (supabase) {
       void (async () => {
-        const rpcRes = await supabase.rpc("admin_delete_customer", {
-          p_id: id,
-        });
-        if (rpcRes.error) {
-          await supabase.from("customers").delete().eq("id", id);
+        try {
+          const rpcRes = await supabase.rpc("admin_delete_customer", {
+            p_id: id,
+          });
+          if (rpcRes.error) {
+            if (isLikelyNetworkError(rpcRes.error)) {
+              queueMutation({ type: "delete_customer", payload: { id } });
+              return;
+            }
+            await supabase.from("customers").delete().eq("id", id);
+          }
+        } catch (err) {
+          if (isLikelyNetworkError(err)) {
+            queueMutation({ type: "delete_customer", payload: { id } });
+          }
         }
       })();
     }
@@ -1170,19 +1379,36 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
     setCustomers((prev) =>
       prev.map((c) => (c.id === id ? { ...c, notes } : c))
     );
+
+    if (!isBrowserOnline()) {
+      queueMutation({ type: "update_customer_notes", payload: { id, notes } });
+      toast.success("تم حفظ ملاحظات العميلة محلياً (ستُزامن عند الاتصال)");
+      return;
+    }
+
     toast.success("تم حفظ ملاحظات ملف العميلة بنجاح");
 
     const supabase = createClient();
     if (supabase) {
       void (async () => {
-        const { error } = await supabase.rpc("admin_update_customer_notes", {
-          p_id: id,
-          p_notes: notes,
-        });
-        if (error) {
-          toast.error("تعذر حفظ ملاحظات ملف العميلة في قاعدة البيانات");
+        try {
+          const { error } = await supabase.rpc("admin_update_customer_notes", {
+            p_id: id,
+            p_notes: notes,
+          });
+          if (error) {
+            if (isLikelyNetworkError(error)) {
+              queueMutation({ type: "update_customer_notes", payload: { id, notes } });
+              return;
+            }
+            toast.error("تعذر حفظ ملاحظات ملف العميلة في قاعدة البيانات");
+          }
+          if (refreshRef.current) await refreshRef.current();
+        } catch (err) {
+          if (isLikelyNetworkError(err)) {
+            queueMutation({ type: "update_customer_notes", payload: { id, notes } });
+          }
         }
-        if (refreshRef.current) await refreshRef.current();
       })();
     }
   };
@@ -1202,26 +1428,50 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
       return updated;
     });
 
+    if (!isBrowserOnline()) {
+      queueMutation({
+        type: "toggle_blocked_date",
+        payload: { date, block: !wasBlocked },
+      });
+      return;
+    }
+
     const supabase = createClient();
     if (supabase) {
       void (async () => {
-        let err;
-        if (wasBlocked) {
-          const res = await supabase
-            .from("blocked_dates")
-            .delete()
-            .eq("date", date);
-          err = res.error;
-        } else {
-          const res = await supabase
-            .from("blocked_dates")
-            .upsert({ date, reason: "إجازة / مغلق من لوحة التحكم" });
-          err = res.error;
+        try {
+          let err;
+          if (wasBlocked) {
+            const res = await supabase
+              .from("blocked_dates")
+              .delete()
+              .eq("date", date);
+            err = res.error;
+          } else {
+            const res = await supabase
+              .from("blocked_dates")
+              .upsert({ date, reason: "إجازة / مغلق من لوحة التحكم" });
+            err = res.error;
+          }
+          if (err) {
+            if (isLikelyNetworkError(err)) {
+              queueMutation({
+                type: "toggle_blocked_date",
+                payload: { date, block: !wasBlocked },
+              });
+              return;
+            }
+            toast.error("تعذر تحديث حالة إغلاق التاريخ في قاعدة البيانات");
+          }
+          if (refreshRef.current) await refreshRef.current();
+        } catch (err) {
+          if (isLikelyNetworkError(err)) {
+            queueMutation({
+              type: "toggle_blocked_date",
+              payload: { date, block: !wasBlocked },
+            });
+          }
         }
-        if (err) {
-          toast.error("تعذر تحديث حالة إغلاق التاريخ في قاعدة البيانات");
-        }
-        if (refreshRef.current) await refreshRef.current();
       })();
     }
   };
@@ -1425,8 +1675,12 @@ export function AppStoreProvider({ children }: { children: React.ReactNode }) {
         setLastConfirmedBooking,
         isSupabaseConnected,
         isSyncing,
+        isOnline,
+        pendingSyncCount,
+        lastSyncedAt,
         currentUser,
         refreshFromDatabase,
+        syncPendingChanges,
         seedDatabase,
         configureSupabaseConnection,
         signOutAdmin,

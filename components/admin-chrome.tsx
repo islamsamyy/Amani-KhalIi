@@ -10,6 +10,8 @@ import {
   CalendarDays,
   ChevronDown,
   ClipboardList,
+  CloudOff,
+  Download,
   ExternalLink,
   FileSpreadsheet,
   FolderKanban,
@@ -18,10 +20,15 @@ import {
   Menu,
   Plus,
   PlusCircle,
+  RefreshCw,
   Search,
   Settings,
+  Share,
+  Smartphone,
   Sparkles,
   Users,
+  Wifi,
+  WifiOff,
   X,
 } from "lucide-react";
 import {
@@ -31,10 +38,18 @@ import {
   SheetTitle,
   SheetDescription,
 } from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useLanguage } from "@/providers/language-provider";
+import { usePwa } from "@/providers/pwa-provider";
 
 interface AdminChromeProps {
   onOpenManualBooking: () => void;
@@ -118,8 +133,22 @@ export function AdminChrome({
     customers,
     currentUser,
     isSupabaseConnected,
+    isOnline,
+    isSyncing,
+    pendingSyncCount,
+    syncPendingChanges,
     signOutAdmin,
   } = useAppStore();
+  const {
+    isStandalone,
+    isIOS,
+    offlineReady,
+    isCachingOffline,
+    showIosInstallGuide,
+    setShowIosInstallGuide,
+    triggerInstall,
+    cacheAdminForOffline,
+  } = usePwa();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [liveQuery, setLiveQuery] = useState("");
@@ -254,6 +283,48 @@ export function AdminChrome({
       </div>
 
       <div className="pt-4 mt-4 border-t border-[#eedfe0] space-y-2">
+        {!isStandalone && (
+          <button
+            type="button"
+            onClick={() => {
+              onNavigate?.();
+              void triggerInstall();
+            }}
+            className="w-full flex items-center justify-between rounded-xl bg-gradient-to-l from-[#4a1521] to-[#2f020d] px-3.5 py-2.5 text-xs font-bold text-white shadow-sm hover:opacity-95 transition-all cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <Smartphone className="h-3.5 w-3.5 text-[#fed65b]" />
+              <span>{t("تثبيت التطبيق على الجوال", "Install Mobile App")}</span>
+            </span>
+            <Download className="h-3.5 w-3.5 text-[#fed65b]" />
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => cacheAdminForOffline(true)}
+          disabled={isCachingOffline || !isOnline}
+          className="w-full flex items-center justify-between rounded-xl bg-[#faeaeb]/80 px-3.5 py-2 text-[11px] font-bold text-[#4a1521] border border-[#eedfe0] hover:bg-[#faeaeb] disabled:opacity-60 transition-all cursor-pointer"
+        >
+          <span className="flex items-center gap-2">
+            {isOnline ? (
+              <Wifi className="h-3.5 w-3.5 text-emerald-700" />
+            ) : (
+              <WifiOff className="h-3.5 w-3.5 text-amber-700" />
+            )}
+            <span>
+              {isCachingOffline
+                ? t("جاري التجهيز بدون إنترنت...", "Caching for offline...")
+                : offlineReady
+                ? t("جاهز للعمل بدون إنترنت", "Ready for Offline Use")
+                : t("حفظ للعمل بدون إنترنت", "Save for Offline Use")}
+            </span>
+          </span>
+          <RefreshCw
+            className={`h-3 w-3 text-[#735c00] ${isCachingOffline ? "animate-spin" : ""}`}
+          />
+        </button>
+
         <Link
           href="/"
           onClick={onNavigate}
@@ -369,8 +440,56 @@ export function AdminChrome({
           </div>
         </div>
 
-        {/* End: Quick Actions, Language/Theme Switchers, Notifications, Admin Profile */}
-        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {/* End: Offline/Sync Indicator, Install Button, Quick Actions, Language/Theme Switchers, Notifications, Admin Profile */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          {/* Offline / Pending Sync Pill */}
+          {!isOnline ? (
+            <div
+              className="flex items-center gap-1.5 rounded-full bg-amber-100 border border-amber-300 px-2.5 py-1.5 text-[11px] font-bold text-amber-900"
+              title={t(
+                "وضع عدم الاتصال — التعديلات محفوظة محلياً",
+                "Offline mode — changes saved locally"
+              )}
+            >
+              <WifiOff className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">{t("بدون إنترنت", "Offline")}</span>
+              {pendingSyncCount > 0 && (
+                <span className="rounded-full bg-amber-700 text-white px-1.5 py-0.2 text-[10px]">
+                  {pendingSyncCount}
+                </span>
+              )}
+            </div>
+          ) : pendingSyncCount > 0 ? (
+            <button
+              type="button"
+              onClick={() => void syncPendingChanges()}
+              disabled={isSyncing}
+              className="flex items-center gap-1.5 rounded-full bg-[#fed65b] hover:bg-[#f2c94c] px-3 py-1.5 text-[11px] font-bold text-[#241a00] shadow-sm transition-all cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isSyncing ? "animate-spin" : ""}`}
+              />
+              <span>
+                {t(`مزامنة (${pendingSyncCount})`, `Sync (${pendingSyncCount})`)}
+              </span>
+            </button>
+          ) : null}
+
+          {!isStandalone && (
+            <button
+              type="button"
+              onClick={() => void triggerInstall()}
+              aria-label={t("تثبيت تطبيق لوحة التحكم", "Install Admin App")}
+              title={t("تثبيت التطبيق على الجوال", "Install on Mobile")}
+              className="hidden sm:flex h-10 sm:h-11 px-3 rounded-full bg-[#faeaeb] hover:bg-[#eedfe0] border border-[#d7c1c3] text-[#4a1521] text-xs font-bold items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <Smartphone className="h-4 w-4 text-[#735c00]" />
+              <span className="hidden xl:inline">
+                {t("تثبيت التطبيق", "Install App")}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenManualBooking}
@@ -498,6 +617,163 @@ export function AdminChrome({
           </div>
         </SheetContent>
       </Sheet>
+
+      {/* Mobile App Bottom Navigation Bar (Native-feel quick booking management on phones) */}
+      <nav
+        dir={dir}
+        aria-label={t("شريط التنقل السريع للجوال", "Mobile Admin Quick Navigation")}
+        className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#fff8f7]/95 backdrop-blur-xl border-t border-[#eedfe0] shadow-[0_-4px_20px_rgba(47,2,13,0.08)] px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
+      >
+        <div className="grid grid-cols-5 items-center gap-1 max-w-md mx-auto">
+          <Link
+            href="/admin"
+            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-bold transition-colors ${
+              pathname === "/admin"
+                ? "text-[#4a1521] bg-[#faeaeb]"
+                : "text-[#524345]"
+            }`}
+          >
+            <LayoutDashboard className="h-4 w-4" />
+            <span>{t("الرئيسية", "Home")}</span>
+          </Link>
+
+          <Link
+            href="/admin/bookings"
+            className={`relative flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-bold transition-colors ${
+              pathname.startsWith("/admin/bookings")
+                ? "text-[#4a1521] bg-[#faeaeb]"
+                : "text-[#524345]"
+            }`}
+          >
+            <ClipboardList className="h-4 w-4" />
+            <span>{t("الحجوزات", "Bookings")}</span>
+            <span className="absolute top-0.5 end-2 rounded-full bg-[#4a1521] text-[#fed65b] text-[9px] font-bold px-1.5 leading-tight">
+              {bookings.length}
+            </span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={onOpenManualBooking}
+            className="flex flex-col items-center justify-center -mt-4 cursor-pointer"
+          >
+            <span className="h-12 w-12 rounded-full bg-[#4a1521] text-[#fed65b] shadow-[0_6px_18px_rgba(74,21,33,0.35)] border-4 border-[#fff8f7] flex items-center justify-center active:scale-95 transition-transform">
+              <Plus className="h-5 w-5" />
+            </span>
+            <span className="text-[10px] font-bold text-[#4a1521] mt-0.5">
+              {t("حجز جديد", "New")}
+            </span>
+          </button>
+
+          <Link
+            href="/admin/calendar"
+            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-bold transition-colors ${
+              pathname.startsWith("/admin/calendar")
+                ? "text-[#4a1521] bg-[#faeaeb]"
+                : "text-[#524345]"
+            }`}
+          >
+            <CalendarDays className="h-4 w-4" />
+            <span>{t("التقويم", "Calendar")}</span>
+          </Link>
+
+          <Link
+            href="/admin/customers"
+            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-xl text-[10px] font-bold transition-colors ${
+              pathname.startsWith("/admin/customers")
+                ? "text-[#4a1521] bg-[#faeaeb]"
+                : "text-[#524345]"
+            }`}
+          >
+            <Users className="h-4 w-4" />
+            <span>{t("العميلات", "Clients")}</span>
+          </Link>
+        </div>
+      </nav>
+
+      {/* Mobile Install Instructions Dialog (for iOS Safari or when browser prompt isn't shown yet) */}
+      <Dialog open={showIosInstallGuide} onOpenChange={setShowIosInstallGuide}>
+        <DialogContent
+          dir={dir}
+          className="max-w-md rounded-3xl bg-[#fff8f7] border-[#d7c1c3]"
+        >
+          <DialogHeader className="text-start space-y-2">
+            <div className="flex items-center gap-3">
+              <div className="h-11 w-11 rounded-2xl bg-[#4a1521] text-[#fed65b] flex items-center justify-center shadow-sm">
+                <Smartphone className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle className="font-serif text-lg font-bold text-[#2f020d]">
+                  {t("تثبيت لوحة التحكم على الجوال", "Install Admin Dashboard App")}
+                </DialogTitle>
+                <DialogDescription className="text-xs text-[#524345]">
+                  {t(
+                    "افتحي لوحة الحجوزات مباشرة من الشاشة الرئيسية حتى بدون إنترنت.",
+                    "Open your booking dashboard from your home screen, even offline."
+                  )}
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="space-y-3 text-xs text-[#211a1b] py-2">
+            {isIOS ? (
+              <ol className="space-y-2.5 list-decimal list-inside bg-white rounded-2xl border border-[#eedfe0] p-4">
+                <li className="leading-relaxed">
+                  {t(
+                    "اضغطي على زر المشاركة (Share) في أسفل متصفح Safari.",
+                    "Tap the Share button at the bottom of Safari."
+                  )}{" "}
+                  <Share className="inline h-3.5 w-3.5 text-[#4a1521] mx-1" />
+                </li>
+                <li className="leading-relaxed">
+                  {t(
+                    'اختاري "إضافة إلى الشاشة الرئيسية" (Add to Home Screen).',
+                    'Scroll down and tap "Add to Home Screen".'
+                  )}
+                </li>
+                <li className="leading-relaxed">
+                  {t(
+                    'اضغطي "إضافة" — سيظهر تطبيق أماني على شاشتكِ ويعمل حتى بدون إنترنت.',
+                    'Tap "Add" — the Amani Admin app will appear on your home screen and work offline.'
+                  )}
+                </li>
+              </ol>
+            ) : (
+              <ol className="space-y-2.5 list-decimal list-inside bg-white rounded-2xl border border-[#eedfe0] p-4">
+                <li className="leading-relaxed">
+                  {t(
+                    "افتحي قائمة المتصفح (⋮) في أعلى Chrome على الجوال.",
+                    "Open the browser menu (⋮) in Chrome on your phone."
+                  )}
+                </li>
+                <li className="leading-relaxed">
+                  {t(
+                    'اختاري "تثبيت التطبيق" أو "إضافة إلى الشاشة الرئيسية".',
+                    'Tap "Install app" or "Add to Home screen".'
+                  )}
+                </li>
+                <li className="leading-relaxed">
+                  {t(
+                    "افتحي التطبيق من الشاشة الرئيسية لإدارة الحجوزات في أي وقت حتى بدون إنترنت.",
+                    "Launch the app from your home screen to manage bookings anytime, even offline."
+                  )}
+                </li>
+              </ol>
+            )}
+
+            <div className="flex items-center gap-2 rounded-xl bg-[#faeaeb] px-3 py-2.5 text-[11px] font-semibold text-[#4a1521]">
+              <CloudOff className="h-4 w-4 shrink-0 text-[#735c00]" />
+              <span>
+                {t(
+                  "كل تعديلاتكِ بدون إنترنت تُحفظ محلياً وتُزامن تلقائياً مع Supabase فور عودة الاتصال.",
+                  "All offline booking edits are saved locally and auto-sync to Supabase when you reconnect."
+                )}
+              </span>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

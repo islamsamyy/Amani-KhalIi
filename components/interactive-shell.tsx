@@ -422,7 +422,9 @@ export function InteractiveShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
 
-      {children}
+      <div className={isAdminDashboard ? "pb-24 lg:pb-0" : undefined}>
+        {children}
+      </div>
 
       {/* Floating Royal Quick-Navigation & Interactive Dock (shadcn/ui powered) - Public pages only to keep admin workspace clean */}
       {!isAdminRoute && (
