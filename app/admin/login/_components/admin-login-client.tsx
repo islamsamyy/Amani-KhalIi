@@ -341,10 +341,10 @@ const handleSubmit = async (e: React.FormEvent) => {
                           onChange={(e) => setEmail(e.target.value)}
                           autoComplete="username"
                           placeholder="name@domain.sa"
-                          className="pe-10 bg-[#fff8f7] border-[#d7c1c3] text-xs h-11 rounded-xl text-left font-mono"
+                          className="pl-10 pr-4 bg-[#fff8f7] border-[#d7c1c3] text-xs h-11 rounded-xl text-left font-mono"
                           required
                         />
-                        <Mail className="w-4 h-4 text-[#795900] absolute start-3 top-3.5" />
+                        <Mail className="w-4 h-4 text-[#795900] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
                     </div>
 
@@ -370,14 +370,14 @@ const handleSubmit = async (e: React.FormEvent) => {
                           autoComplete="current-password"
                           placeholder="••••••••••••"
                           minLength={6}
-                          className="pe-10 ps-10 bg-[#fff8f7] border-[#d7c1c3] text-xs h-11 rounded-xl text-left"
+                          className="pl-10 pr-10 bg-[#fff8f7] border-[#d7c1c3] text-xs h-11 rounded-xl text-left"
                           required={tab === "pass"}
                         />
-                        <KeyRound className="w-4 h-4 text-[#795900] absolute start-3 top-3.5" />
+                        <KeyRound className="w-4 h-4 text-[#795900] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <button
                           type="button"
                           onClick={() => setShowPassword(!showPassword)}
-                          className="absolute end-3 top-3.5 text-[#524345] hover:text-[#2f020d]"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-[#524345] hover:text-[#2f020d] cursor-pointer"
                           aria-label="إظهار كلمة المرور"
                         >
                           {showPassword ? (
@@ -402,11 +402,11 @@ const handleSubmit = async (e: React.FormEvent) => {
                           onChange={(e) => setEmail(e.target.value)}
                           autoComplete="email"
                           placeholder="name@domain.sa"
-                          className="pe-10 bg-[#fff8f7] border-[#d7c1c3] text-xs h-11 rounded-xl font-mono text-left"
+                          className="pl-10 pr-4 bg-[#fff8f7] border-[#d7c1c3] text-xs h-11 rounded-xl font-mono text-left"
                           dir="ltr"
                           required={tab === "otp"}
                         />
-                        <Mail className="w-4 h-4 text-[#795900] absolute end-3 top-3.5" />
+                        <Mail className="w-4 h-4 text-[#795900] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       </div>
                       {otpSent && (
                         <div className="pt-2 space-y-1.5">
