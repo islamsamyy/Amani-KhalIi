@@ -1,5 +1,5 @@
 // Amani Khalil Admin & Offline PWA Service Worker
-const SW_VERSION = "v2";
+const SW_VERSION = "v3";
 const SHELL_CACHE = `amani-shell-${SW_VERSION}`;
 const PAGES_CACHE = `amani-pages-${SW_VERSION}`;
 const ASSETS_CACHE = `amani-assets-${SW_VERSION}`;

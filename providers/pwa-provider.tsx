@@ -74,8 +74,25 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
     window.addEventListener("appinstalled", handleAppInstalled);
 
-    // Register Service Worker
+    // In development, unregister any stale Service Workers & clear caches so HMR/edits never cause hydration mismatches
     if ("serviceWorker" in navigator) {
+      if (process.env.NODE_ENV !== "production") {
+        navigator.serviceWorker.getRegistrations().then((regs) => {
+          regs.forEach((r) => void r.unregister());
+        });
+        if ("caches" in window) {
+          caches.keys().then((keys) => {
+            keys
+              .filter((k) => k.startsWith("amani-"))
+              .forEach((k) => void caches.delete(k));
+          });
+        }
+        return () => {
+          window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+          window.removeEventListener("appinstalled", handleAppInstalled);
+        };
+      }
+
       navigator.serviceWorker
         .register("/sw.js", { scope: "/" })
         .then((reg) => {
